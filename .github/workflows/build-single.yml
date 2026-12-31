@@ -17,6 +17,16 @@ on:
         description: "Catalog repo (owner/repo) to publish to; empty = build only, no publish"
         required: false
         default: "fluxxex90etc/shiawase-novel-repo"
+      verify_present:
+        description: "String that must be present in dex; empty = skip present check"
+        required: false
+        type: string
+        default: ""
+      verify_absent:
+        description: "String that must be absent from dex; empty = skip absent check"
+        required: false
+        type: string
+        default: ""
 
 concurrency:
   group: build-single
@@ -85,18 +95,22 @@ jobs:
           done
 
       - name: Verify fixed selector in dex
+        if: ${{ inputs.verify_present != '' || inputs.verify_absent != '' }}
+        env:
+          VERIFY_PRESENT: ${{ inputs.verify_present }}
+          VERIFY_ABSENT: ${{ inputs.verify_absent }}
         run: |
           for APK in build/repo/apk/*.apk; do
             echo "== $APK"
-            if ! unzip -p "$APK" 'classes*.dex' | strings | grep -q -F '#content p'; then
-              echo "ERROR: fixed selector '#content p' NOT found in dex"
+            if [ -n "$VERIFY_PRESENT" ] && ! unzip -p "$APK" 'classes*.dex' | strings | grep -q -F -- "$VERIFY_PRESENT"; then
+              echo "ERROR: '$VERIFY_PRESENT' NOT found in dex"
               exit 1
             fi
-            if unzip -p "$APK" 'classes*.dex' | strings | grep -q -F '.readersss p'; then
-              echo "ERROR: stale selector '.readersss p' still present in dex"
+            if [ -n "$VERIFY_ABSENT" ] && unzip -p "$APK" 'classes*.dex' | strings | grep -q -F -- "$VERIFY_ABSENT"; then
+              echo "ERROR: '$VERIFY_ABSENT' still present in dex"
               exit 1
             fi
-            echo "OK: '#content p' present, '.readersss p' absent"
+            echo "OK: verify_present='$VERIFY_PRESENT' verify_absent='$VERIFY_ABSENT'"
           done
 
       - name: Stage publish files
